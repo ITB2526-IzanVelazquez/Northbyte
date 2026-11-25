@@ -1,0 +1,17 @@
+.git
+.env
+.env.*
+secretos/
+backups/
+nginx/
+compose.yaml*
+desarrollo/modules/northreserve/
+*.log
+*.bak
+
+**/.env
+**/.env.*
+**/*.antes-*
+**/*.backup-*
+**/*.prueba-*
+**/*.captura-ok

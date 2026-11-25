@@ -1,0 +1,63 @@
+name: northbyte-ap04-test-v3
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${TEST_DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: northbyte_ap04
+      MARIADB_USER: northbyte
+      MARIADB_PASSWORD: ${TEST_DB_PASSWORD}
+    volumes:
+      - db_test_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  prestashop:
+    image: northbyte-prestashop:0.2.0-test
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8082:80"
+    environment:
+      DB_SERVER: db
+      DB_NAME: northbyte_ap04
+      DB_USER: northbyte
+      DB_PASSWD: ${TEST_DB_PASSWORD}
+      PS_INSTALL_AUTO: "1"
+      PS_ERASE_DB: "0"
+      PS_DOMAIN: "localhost:8082"
+      PS_HANDLE_DYNAMIC_DOMAIN: "0"
+      PS_LANGUAGE: en
+      PS_COUNTRY: GB
+      PS_FOLDER_ADMIN: admin-ap04
+      ADMIN_MAIL: admin-ap04@example.test
+      ADMIN_PASSWD: ${TEST_ADMIN_PASSWORD}
+    volumes:
+      - prestashop_test_data:/var/www/html
+      - ./scripts/10-northbyte-init.sh:/tmp/init-scripts/10-northbyte-init.sh:ro
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles:
+      - ia
+    restart: unless-stopped
+    volumes:
+      - ollama_test_data:/root/.ollama
+    expose:
+      - "11434"
+
+volumes:
+  db_test_data:
+  prestashop_test_data:
+  ollama_test_data:

@@ -1,0 +1,6 @@
+Proyecto: Northbyte
+Modulo: NorthReserve
+Responsable desarrollo: Taylor
+Prueba de edicion en caliente completada
+Cambio realizado desde Debian sin reiniciar Docker
+Prueba realizada por Taylor - Rol C

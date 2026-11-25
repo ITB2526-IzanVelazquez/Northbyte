@@ -1,0 +1,13 @@
+FROM prestashop/prestashop:9.1.5-5.0-classic-8.4-apache
+
+LABEL org.opencontainers.image.title="Northbyte PrestaShop AP04"
+LABEL org.opencontainers.image.description="PrestaShop con modulo de analisis de sentimientos"
+LABEL org.opencontainers.image.version="0.1.0-dev"
+
+# Incluir el modulo en los archivos iniciales de PrestaShop
+COPY --chown=www-data:www-data desarrollo/modules/northbytesentiment/ /tmp/data-ps/prestashop/modules/northbytesentiment/
+
+# Incluirlo tambien en el directorio web de la imagen
+COPY --chown=www-data:www-data desarrollo/modules/northbytesentiment/ /var/www/html/modules/northbytesentiment/
+
+COPY --chmod=755 ap04-test/scripts/10-northbyte-init.sh /tmp/init-scripts/10-northbyte-init.sh

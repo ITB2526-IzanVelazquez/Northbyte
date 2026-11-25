@@ -1,0 +1,36 @@
+# Contraseñas y secretos
+.env
+.env.*
+**/.env
+**/.env.*
+secretos/
+**/secretos/
+
+# Copias de seguridad
+backups/
+**/backups/
+*.sql
+*.sql.gz
+*.tar.gz
+*.zip
+*.bak
+*.backup*
+*.antes-*
+*.prueba-*
+
+# Archivos temporales
+__pycache__/
+*.pyc
+.DS_Store
+
+# Datos generados
+var/cache/
+var/logs/
+
+# Configuraciones antiguas de pruebas
+ap04-test/compose.yaml.error-es
+ap04-test/compose.yaml.v2-backup
+
+# Configuraciones antiguas de pruebas
+ap04-test/compose.yaml.error-es
+ap04-test/compose.yaml.v2-backup
