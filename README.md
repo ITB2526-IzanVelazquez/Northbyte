@@ -73,7 +73,7 @@ El fitxer .env està exclòs de GitHub.
 
 Des de la carpeta principal del projecte:
 
-    docker build -f Dockerfile.ap04 -t northbyte-prestashop:0.5.0-rc .
+    docker build -f Dockerfile.ap04 -t nevedet/northbyte-prestashop:0.5.0 .
 
 La imatge inclou el mòdul Northbyte Sentiment, les classes de Taylor i Fèlix i el script d'instal·lació automàtica.
 
@@ -159,4 +159,3 @@ S'ha verificat la generació automàtica de respostes i la seva visualització a
 També s'ha comprovat la instal·lació del mòdul des de zero amb Docker, la creació de la taula i el registre dels tres hooks.
 
 Aquest entorn està preparat per a la pràctica acadèmica i no és un desplegament de producció.
-
