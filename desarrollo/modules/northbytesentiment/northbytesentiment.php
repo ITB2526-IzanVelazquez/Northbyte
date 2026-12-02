@@ -4,6 +4,9 @@ if (!defined('_PS_VERSION_')) {
     exit;
 }
 
+require_once __DIR__ . '/classes/SentimentStorage.php';
+require_once __DIR__ . '/classes/SentimentAiClient.php';
+
 class NorthbyteSentiment extends Module
 {
     public function __construct()
@@ -29,9 +32,11 @@ class NorthbyteSentiment extends Module
     public function install()
     {
         return parent::install()
+            && SentimentStorage::createTable()
             && $this->registerHook([
                 'actionAjaxDieProductCommentsPostCommentModuleFrontControllerdisplayBefore',
                 'displayFooterProduct',
+                'actionObjectProductCommentValidateAfter',
             ]);
     }
 
@@ -47,7 +52,7 @@ class NorthbyteSentiment extends Module
         return [
             'NBS_SENTIMENTS' => 'alegria, malestar, neutralitat, enuig, sorpresa',
             'NBS_API_URL' => 'http://ollama:11434/api/generate',
-            'NBS_MODEL' => 'qwen3:0.6b',
+            'NBS_MODEL' => 'gemma2:2b',
 
             'NBS_SENTIMENT_PROMPT' =>
                 "Ets un analista de sentiments.\n"
@@ -251,22 +256,50 @@ class NorthbyteSentiment extends Module
     }
 
 
-    // Muestra una respuesta simulada en la pagina del producto.
+    // Muestra las respuestas reales de las resenas aprobadas.
     public function hookDisplayFooterProduct($params)
     {
         $productId = (int) Tools::getValue('id_product');
 
-        // Solo mostramos la prueba en el producto 1.
-        if ($productId !== 1) {
+        if ($productId <= 0) {
             return '';
         }
 
-        $this->context->smarty->assign([
-            'nb_demo_comment_id' => 1,
-            'nb_demo_reply' =>
-                'Lamentamos lo ocurrido. Contacta con nuestro equipo '
-                . 'para que podamos revisar el problema.',
-        ]);
+        $responses = SentimentStorage::getPublishedByProduct($productId);
+        $visible = [];
+
+        foreach ($responses as $response) {
+            if (($response['source_type'] ?? '') !== 'product_review') {
+                continue;
+            }
+
+            $reviewId = (int) ($response['source_id'] ?? 0);
+
+            if ($reviewId <= 0 || empty($response['generated_reply'])) {
+                continue;
+            }
+
+            // Solo mostrar respuestas de resenas aprobadas y no eliminadas.
+            $approved = (bool) Db::getInstance()->getValue(
+                'SELECT COUNT(*) FROM `' . _DB_PREFIX_ . 'product_comment`'
+                . ' WHERE `id_product_comment` = ' . $reviewId
+                . ' AND `id_product` = ' . $productId
+                . ' AND `validate` = 1 AND `deleted` = 0'
+            );
+
+            if ($approved) {
+                $visible[] = $response;
+            }
+        }
+
+        if (empty($visible)) {
+            return '';
+        }
+
+        $this->context->smarty->assign(
+            'nb_published_responses',
+            $visible
+        );
 
         return $this->display(
             __FILE__,
@@ -307,7 +340,23 @@ class NorthbyteSentiment extends Module
             return;
         }
 
-        // Registro temporal hasta integrar la clase de Felix.
+        // Guardar la resena mediante la clase de Felix.
+        $captureId = SentimentStorage::saveCapturedText(
+            'product_review',
+            $commentId,
+            $productId,
+            $text
+        );
+
+        if ($captureId <= 0) {
+            PrestaShopLogger::addLog(
+                'NORTHBYTE: error al guardar resena ' . $commentId,
+                3
+            );
+            return;
+        }
+
+        // Conservamos el log para verificar la captura.
         $logText = preg_replace('/\s+/u', ' ', $text);
 
         PrestaShopLogger::addLog(
@@ -324,4 +373,130 @@ class NorthbyteSentiment extends Module
             true
         );
     }
+
+    // Procesa automaticamente una resena aprobada.
+    public function hookActionObjectProductCommentValidateAfter($params)
+    {
+        $object = $params['object'] ?? null;
+
+        if (!is_object($object)) {
+            return;
+        }
+
+        // Compatible con los dos tipos de objeto de productcomments.
+        $reviewId = 0;
+
+        if (method_exists($object, 'getId')) {
+            $reviewId = (int) $object->getId();
+        } elseif (isset($object->id)) {
+            $reviewId = (int) $object->id;
+        }
+
+        if ($reviewId <= 0) {
+            return;
+        }
+
+        $db = Db::getInstance();
+
+        // Verificar la aprobacion directamente en MariaDB.
+        $review = $db->getRow(
+            'SELECT `id_product`, `content` FROM `'
+            . _DB_PREFIX_ . 'product_comment`'
+            . ' WHERE `id_product_comment` = ' . $reviewId
+            . ' AND `validate` = 1 AND `deleted` = 0'
+        );
+
+        if (!$review) {
+            return;
+        }
+
+        $productId = (int) $review['id_product'];
+
+        $captureId = SentimentStorage::saveCapturedText(
+            'product_review',
+            $reviewId,
+            $productId,
+            (string) $review['content']
+        );
+
+        if ($captureId <= 0) {
+            PrestaShopLogger::addLog(
+                'NORTHBYTE AUTO: No se pudo guardar la resena ' . $reviewId,
+                3
+            );
+            return;
+        }
+
+        $table = _DB_PREFIX_ . SentimentStorage::TABLE;
+
+        $capture = $db->getRow(
+            'SELECT `text_content`, `status` FROM `'
+            . $table . '` WHERE `id_capture` = ' . $captureId
+        );
+
+        if (!$capture) {
+            return;
+        }
+
+        // No repetir respuestas ya publicadas.
+        if ($capture['status'] === 'published') {
+            return;
+        }
+
+        // Si ya esta analizada, terminar la publicacion.
+        if ($capture['status'] === 'analyzed') {
+            SentimentStorage::markPublished($captureId);
+            return;
+        }
+
+        try {
+            $settings = $this->getAiSettings();
+            $text = (string) $capture['text_content'];
+
+            $sentiment = SentimentAiClient::analyzeSentiment(
+                $text,
+                $settings
+            );
+
+            $reply = SentimentAiClient::generateReply(
+                $text,
+                $sentiment,
+                $settings
+            );
+
+            if (!SentimentStorage::saveAiResult(
+                $captureId,
+                $sentiment,
+                $reply
+            )) {
+                throw new RuntimeException(
+                    'No se pudo guardar el resultado de la IA'
+                );
+            }
+
+            if (!SentimentStorage::markPublished($captureId)) {
+                throw new RuntimeException(
+                    'No se pudo publicar la respuesta'
+                );
+            }
+
+            PrestaShopLogger::addLog(
+                'NORTHBYTE AUTO OK | resena=' . $reviewId
+                . ' | sentimiento=' . $sentiment,
+                1
+            );
+        } catch (Throwable $e) {
+            SentimentStorage::markFailed(
+                $captureId,
+                $e->getMessage()
+            );
+
+            PrestaShopLogger::addLog(
+                'NORTHBYTE AUTO ERROR | resena=' . $reviewId
+                . ' | ' . $e->getMessage(),
+                3
+            );
+        }
+    }
+
 }

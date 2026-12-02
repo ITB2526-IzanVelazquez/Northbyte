@@ -1,18 +1,18 @@
-
-<section class="northbyte-sentiment-demo"
+<section class="northbyte-sentiment-replies"
          style="border:1px solid #ddd;padding:20px;margin:20px 0;border-radius:8px;">
 
     <h4>Northbyte - Atencion al cliente</h4>
 
-    <p>
-        <strong>Respuesta a la opinion #{$nb_demo_comment_id|intval}</strong>
-    </p>
+    {foreach from=$nb_published_responses item=nb_response}
+        <div style="margin-top:12px;">
+            <p>
+                <strong>
+                    Respuesta a la opinion #{$nb_response.source_id|intval}
+                </strong>
+            </p>
 
-    <p>{$nb_demo_reply|escape:'html':'UTF-8'}</p>
-
-    <small>
-        Demostracion: respuesta simulada.
-        Pendiente de integrar Ollama.
-    </small>
+            <p>{$nb_response.generated_reply|escape:'html':'UTF-8'}</p>
+        </div>
+    {/foreach}
 
 </section>
