@@ -32,6 +32,7 @@ if (!$m->active && !$m->enable()) {
 
 $hooks = [
     "actionAjaxDieProductCommentsPostCommentModuleFrontControllerdisplayBefore",
+    "actionObjectProductCommentValidateAfter",
     "displayFooterProduct"
 ];
 

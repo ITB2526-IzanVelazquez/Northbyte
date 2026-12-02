@@ -34,3 +34,7 @@ ap04-test/compose.yaml.v2-backup
 # Configuraciones antiguas de pruebas
 ap04-test/compose.yaml.error-es
 ap04-test/compose.yaml.v2-backup
+
+# Permitir ejemplos sin contraseñas reales
+!.env.example
+!**/.env.example
